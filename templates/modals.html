@@ -1,0 +1,332 @@
+<!-- POPUP MODAL: TẠO LƯỚI MUA (GRID BUY) - GIAO DIỆN 2 CỘT -->
+<div id="create-order-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 z-[55] hidden flex justify-center items-center transition-opacity backdrop-blur-sm p-2 md:p-0">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl flex flex-col border border-gray-100 transform transition-transform scale-100 max-h-[95vh] md:max-h-[90vh]">
+        
+        <!-- Header -->
+        <div class="px-4 md:px-6 py-3 md:py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 rounded-t-xl shrink-0">
+            <h3 class="text-lg font-bold text-gray-800 flex items-center">
+                <svg class="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4M4 12h16"></path></svg>
+                Tạo Lưới Mua (Grid Buy)
+            </h3>
+            <div class="flex items-center gap-3">
+                <span class="text-[13px] font-bold text-orange-500 bg-orange-50 px-2.5 py-1 rounded-md border border-orange-200 shadow-sm flex items-center">
+                    <svg class="w-3.5 h-3.5 mr-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.477 2 12c0 5.522 4.477 10 10 10s10-4.478 10-10c0-5.523-4.477-10-10-10zm2.5 13.5c-.326.696-.983 1.054-1.84 1.157v1.843h-1.5v-1.802c-.378-.024-.766-.08-1.16-.168v-1.837c.307.126.623.212.92.257.697.106 1.077-.168 1.18-.58.113-.454-.15-.81-.98-1.078-1.158-.37-1.74-1.01-1.523-1.884.218-.88.948-1.3 1.763-1.39v-1.72h1.5v1.75c.34.02.69.06 1.04.12l-.24 1.76c-.28-.06-.57-.12-.86-.16-.62-.08-.94.13-1.02.46-.1.4.24.69.96.93 1.25.4 1.83 1.06 1.6 1.94z"/></svg>
+                    BTC: <span class="live-btc-price-modal ml-1 tracking-wide">{{ "{:,.2f}".format(btc_price) if btc_price else "..." }}</span>$
+                </span>
+                <button onclick="closeCreateModal()" class="text-gray-400 hover:text-red-500 bg-gray-100 hover:bg-red-50 p-1.5 rounded-lg transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Body chia 2 cột -->
+        <div class="p-4 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 overflow-y-auto custom-scrollbar">
+            
+            <!-- Cột trái: Cấu hình lưới -->
+            <div class="flex flex-col gap-4">
+                
+                <!-- Box chọn cặp giao dịch & số tiền -->
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                    <div class="mb-3">
+                        <label class="block text-xs font-medium text-gray-500 mb-1">Cặp giao dịch</label>
+                        <select id="create-symbol" class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none font-bold text-gray-800 bg-white">
+                            {% for sym in symbols %}
+                            <option value="{{ sym }}">{{ sym }}</option>
+                            {% endfor %}
+                            <option value="BTCUSDT">BTCUSDT</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-xs font-medium text-gray-500">Tổng vốn sử dụng (USDT)</label>
+                            <div class="text-[11px] text-gray-500 flex items-center gap-1">
+                                <span>Khả dụng: <span id="create-available-bal" class="font-bold text-green-600">0.00</span></span>
+                                <button type="button" onclick="setMaxCreateAmount()" class="ml-1 bg-gray-200 hover:bg-blue-100 text-gray-700 hover:text-blue-700 px-1.5 py-0.5 rounded font-bold transition">MAX</button>
+                            </div>
+                        </div>
+                        <input type="number" id="create-total-usdt" step="any" placeholder="Vd: 12000" class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none font-mono text-gray-800 font-bold text-lg bg-white">
+                    </div>
+                </div>
+
+                <!-- Box thông số lưới -->
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-gray-700 flex-1">
+                    <div class="text-[11px] font-bold text-blue-600 mb-4 uppercase tracking-wide flex items-center">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+                        Cài đặt thông số lưới
+                    </div>
+                    
+                    <div class="mb-4 grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-500 mb-1">Chia làm (đơn)</label>
+                            <input type="number" id="create-order-count" placeholder="Vd: 3" class="w-full px-3 py-2 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 outline-none font-mono text-gray-800 font-bold text-sm bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-500 mb-1">Bước giá giảm</label>
+                            <input type="number" id="create-price-step" placeholder="Vd: 100" class="w-full px-3 py-2 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 outline-none font-mono text-gray-800 font-bold text-sm bg-white">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">Giá mua bắt đầu</label>
+                        <input type="number" id="create-start-price" step="any" placeholder="Vd: 77500" class="w-full px-3 py-2 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition font-mono text-gray-800 font-bold text-lg bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cột phải: Preview list & Summary -->
+            <div class="flex flex-col gap-4 overflow-hidden h-[250px] md:h-[340px]"> 
+                <!-- Box Xem trước chi tiết -->
+                <div class="flex-1 bg-white border border-gray-200 rounded-lg p-3 md:p-4 flex flex-col min-h-0">
+                    <div class="text-[11px] font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center justify-between">
+                        <span>📋 Danh sách lưới mua</span>
+                        <span id="create-order-count-badge" class="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-[10px]">0 lệnh</span>
+                    </div>
+                    
+                    <div id="grid-preview-list" class="flex-1 overflow-y-auto pr-1 md:pr-2 space-y-2 text-[11px] font-mono text-gray-600 custom-scrollbar">
+                        <div class="text-center text-gray-400 mt-10 italic">Nhập đầy đủ thông tin để xem trước lưới...</div>
+                    </div>
+                </div>
+
+                <!-- Box Tổng kết -->
+                <div class="bg-white border-2 border-blue-100 rounded-lg p-3 md:p-4 shrink-0">
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-500 font-medium text-[13px] md:text-sm">Tổng vốn sẽ dùng:</span>
+                        <span class="font-bold font-mono text-base md:text-lg text-blue-600 text-right" id="create-summary-usdt">0 USDT</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <p id="create-error-msg" class="text-red-500 text-sm font-medium px-4 md:px-6 hidden text-center mb-4 shrink-0"></p>
+
+        <!-- Footer -->
+        <div class="px-4 md:px-6 py-3 md:py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50 rounded-b-xl shrink-0">
+            <button onclick="closeCreateModal()" class="px-4 md:px-5 py-2.5 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                Hủy bỏ
+            </button>
+            <button id="btn-submit-create" onclick="submitGridBuy()" class="px-4 md:px-5 py-2.5 text-sm font-bold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition flex items-center justify-center min-w-[120px] md:min-w-[140px] shadow-sm">
+                Đặt Lệnh Lưới
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- POPUP MODAL: SỬA LỆNH INLINE -->
+<div id="edit-order-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 z-[55] hidden flex justify-center items-center transition-opacity backdrop-blur-sm p-2 md:p-0">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm flex flex-col border border-gray-100 transform transition-transform scale-100 max-h-[95vh] md:max-h-[90vh]">
+        <div class="px-4 md:px-5 py-3 md:py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 rounded-t-xl shrink-0">
+            <h3 class="text-lg font-bold text-gray-800" id="edit-modal-title">Sửa Giá Lệnh</h3>
+            <button onclick="closeEditModal()" class="text-gray-400 hover:text-red-500 bg-gray-100 hover:bg-red-50 p-1.5 rounded-lg transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+        
+        <div class="p-4 md:p-5 overflow-y-auto custom-scrollbar">
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-4 text-sm text-gray-600">
+                <div class="text-[10px] font-bold text-gray-400 mb-2 uppercase tracking-wide">📦 Lệnh hiện tại (Cũ)</div>
+                <div class="flex justify-between mb-1">
+                    <span>Giá đặt:</span>
+                    <span class="font-bold text-gray-800 font-mono" id="edit-old-price">0</span>
+                </div>
+                <div class="flex justify-between mb-1">
+                    <span>Số lượng:</span>
+                    <span class="font-bold text-gray-800 font-mono" id="edit-old-qty">0</span>
+                </div>
+                <div class="flex justify-between pt-1 border-t border-gray-200">
+                    <span>Tổng USDT:</span>
+                    <span class="font-bold text-gray-800 font-mono" id="edit-old-usdt">0 USDT</span>
+                </div>
+                <div class="flex justify-between mt-1 hidden" id="edit-old-profit-row">
+                    <span>Lãi dự kiến:</span>
+                    <span class="font-bold font-mono" id="edit-old-profit">0 USDT</span>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-gray-700 shadow-inner">
+                <div class="text-[10px] font-bold text-blue-500 mb-2 uppercase tracking-wide">✨ Lệnh mới (Sẽ đặt)</div>
+                
+                <div class="mb-3">
+                    <label class="block text-xs font-medium text-gray-500 mb-1">Nhập giá mới</label>
+                    <input type="number" id="edit-new-price" step="any" oninput="calculateNewOrder()" onkeyup="if(event.key === 'Enter') submitEditOrder()" 
+                           class="w-full px-3 py-2 border border-blue-300 rounded focus:ring-2 focus:ring-blue-500 outline-none transition font-mono text-gray-800 font-bold text-lg">
+                </div>
+
+                <div class="flex justify-between mb-1 items-center">
+                    <span class="text-gray-500">Số lượng:</span>
+                    <span class="font-bold text-indigo-600 font-mono text-right" id="edit-new-qty">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-gray-500">Tổng USDT:</span>
+                    <span class="font-bold text-green-600 font-mono text-right" id="edit-new-usdt">0</span>
+                </div>
+                <div class="flex justify-between items-center mt-1 hidden" id="edit-new-profit-row">
+                    <span class="text-gray-500">Lãi dự kiến:</span>
+                    <span class="font-bold font-mono" id="edit-new-profit">0 USDT</span>
+                </div>
+            </div>
+
+            <p id="edit-error-msg" class="text-red-500 text-xs font-medium mt-3 hidden text-center"></p>
+
+            <input type="hidden" id="edit-order-id">
+            <input type="hidden" id="edit-symbol">
+            <input type="hidden" id="edit-side">
+            <input type="hidden" id="edit-usdt-val">
+            <input type="hidden" id="edit-qty-val">
+        </div>
+
+        <div class="px-4 md:px-5 py-3 md:py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50 rounded-b-xl shrink-0">
+            <button onclick="closeEditModal()" class="px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                Thoát
+            </button>
+            <button id="btn-submit-edit" onclick="submitEditOrder()" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition flex items-center justify-center min-w-[120px] shadow-sm">
+                Xác nhận
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- POPUP MODAL: BÁN CHỐT LỜI DẢI GIÁ (ĐANG GIỮ) -->
+<div id="sell-holding-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 z-[55] hidden flex justify-center items-center transition-opacity backdrop-blur-sm p-2 md:p-0">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl flex flex-col border border-gray-100 transform transition-transform scale-100 max-h-[95vh] md:max-h-[90vh]">
+        <!-- Header -->
+        <div class="px-4 md:px-6 py-3 md:py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 rounded-t-xl shrink-0">
+            <h3 class="text-lg font-bold text-gray-800" id="sh-modal-title">Bán Chốt Lời</h3>
+            <div class="flex items-center gap-3">
+                <span class="text-[13px] font-bold text-orange-500 bg-orange-50 px-2.5 py-1 rounded-md border border-orange-200 shadow-sm flex items-center">
+                    <svg class="w-3.5 h-3.5 mr-1" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.477 2 12c0 5.522 4.477 10 10 10s10-4.478 10-10c0-5.523-4.477-10-10-10zm2.5 13.5c-.326.696-.983 1.054-1.84 1.157v1.843h-1.5v-1.802c-.378-.024-.766-.08-1.16-.168v-1.837c.307.126.623.212.92.257.697.106 1.077-.168 1.18-.58.113-.454-.15-.81-.98-1.078-1.158-.37-1.74-1.01-1.523-1.884.218-.88.948-1.3 1.763-1.39v-1.72h1.5v1.75c.34.02.69.06 1.04.12l-.24 1.76c-.28-.06-.57-.12-.86-.16-.62-.08-.94.13-1.02.46-.1.4.24.69.96.93 1.25.4 1.83 1.06 1.6 1.94z"/></svg>
+                    BTC: <span class="live-btc-price-modal ml-1 tracking-wide">{{ "{:,.2f}".format(btc_price) if btc_price else "..." }}</span>$
+                </span>
+                <button onclick="closeSellHoldingModal()" class="text-gray-400 hover:text-red-500 bg-gray-100 hover:bg-red-50 p-1.5 rounded-lg transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+        </div>
+        
+        <!-- Body chia 2 cột -->
+        <div class="p-4 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 overflow-y-auto custom-scrollbar">
+            
+            <!-- Cột trái: Cấu hình lưới -->
+            <div class="flex flex-col gap-4">
+                <!-- Thông tin gốc -->
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 text-sm text-gray-600">
+                    <div class="text-[11px] font-bold text-gray-400 mb-3 uppercase tracking-wide flex items-center"><svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>Thông tin lệnh mua gốc</div>
+                    <div class="flex justify-between mb-2">
+                        <span>Giá đã mua:</span>
+                        <span class="font-bold text-gray-800 font-mono text-base" id="sh-buy-price">0</span>
+                    </div>
+                    <div class="flex justify-between mb-2">
+                        <span>Số lượng đang giữ:</span>
+                        <span class="font-bold text-gray-800 font-mono text-right" id="sh-qty">0</span>
+                    </div>
+                    <div class="flex justify-between pt-2 border-t border-gray-200">
+                        <span>USDT đã dùng mua:</span>
+                        <span class="font-bold text-gray-800 font-mono text-right" id="sh-buy-usdt">0 USDT</span>
+                    </div>
+                </div>
+
+                <!-- Form nhập liệu -->
+                <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-gray-700 flex-1">
+                    <div class="text-[11px] font-bold text-red-600 mb-4 uppercase tracking-wide flex items-center"><svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>Đặt lưới lệnh bán</div>
+                    
+                    <div class="mb-4 grid grid-cols-2 gap-3 md:gap-4">
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-500 mb-1">Chia làm (đơn)</label>
+                            <input type="number" id="sh-split-count" value="1" min="1" oninput="calculateSellHolding()" 
+                                   class="w-full px-3 py-2 border border-red-300 rounded focus:ring-2 focus:ring-red-500 outline-none font-mono text-gray-800 font-bold text-sm bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-500 mb-1">Bước giá</label>
+                            <input type="number" id="sh-price-step" value="100" min="0" oninput="calculateSellHolding()" 
+                                   class="w-full px-3 py-2 border border-red-300 rounded focus:ring-2 focus:ring-red-500 outline-none font-mono text-gray-800 font-bold text-sm bg-white">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-gray-500 mb-1">Giá bán khởi đầu</label>
+                        <input type="number" id="sh-sell-price" step="any" oninput="calculateSellHolding()" onkeyup="if(event.key === 'Enter') submitSellHoldingOrder()" 
+                               class="w-full px-3 py-2 border border-red-300 rounded focus:ring-2 focus:ring-red-500 outline-none transition font-mono text-gray-800 font-bold text-lg bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cột phải: Preview và Tổng kết -->
+            <div class="flex flex-col gap-4 overflow-hidden h-[250px] md:h-[340px]">
+                <!-- Box Xem trước chi tiết -->
+                <div class="flex-1 bg-white border border-gray-200 rounded-lg p-3 md:p-4 flex flex-col min-h-0">
+                    <div class="text-[11px] font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center justify-between">
+                        <span>📋 Danh sách dải lệnh</span>
+                        <span id="sh-order-count-badge" class="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-[10px]">1 lệnh</span>
+                    </div>
+                    
+                    <div id="sh-preview-orders" class="flex-1 overflow-y-auto pr-1 md:pr-2 space-y-2 text-[11px] font-mono text-gray-600 custom-scrollbar">
+                        <!-- Javascript tự động chèn chi tiết dải lệnh vo đây -->
+                    </div>
+                </div>
+
+                <!-- Tổng kết -->
+                <div class="bg-white border-2 border-red-100 rounded-lg p-3 md:p-4 shrink-0">
+                    <div class="flex justify-between mb-2 items-center">
+                        <span class="text-gray-500 text-[13px] md:text-sm">Tổng USDT thu về:</span>
+                        <span class="font-bold text-red-600 font-mono text-base md:text-lg text-right" id="sh-usdt">0</span>
+                    </div>
+                    <div class="flex justify-between items-center border-t border-gray-100 pt-2">
+                        <span class="text-gray-500 font-medium text-[13px] md:text-sm">Tổng lãi dự kiến:</span>
+                        <span class="font-bold font-mono text-base md:text-lg text-right" id="sh-profit">0 USDT</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Báo lỗi -->
+        <p id="sh-error-msg" class="text-red-500 text-sm font-medium px-4 md:px-6 hidden text-center mb-4 shrink-0"></p>
+
+        <!-- Footer -->
+        <div class="px-4 md:px-6 py-3 md:py-4 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50 rounded-b-xl shrink-0">
+            <button onclick="closeSellHoldingModal()" class="px-4 md:px-5 py-2.5 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                Thoát
+            </button>
+            <button id="btn-submit-sh" onclick="submitSellHoldingOrder()" class="px-4 md:px-5 py-2.5 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 transition flex items-center justify-center min-w-[120px] md:min-w-[140px] shadow-sm">
+                Đặt Lệnh Bán
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- LỊCH SỬ LỢI NHUẬN MODAL -->
+<div id="profit-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 z-[60] hidden flex justify-center items-center transition-opacity backdrop-blur-sm p-2 md:p-0">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg flex flex-col max-h-[95vh] md:max-h-[85vh] border border-gray-100">
+        <div class="px-4 md:px-5 py-3 md:py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 rounded-t-xl shrink-0">
+            <h3 class="text-lg font-bold text-gray-800 flex items-center">
+                <svg class="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                Chi tiết lãi 30 ngày qua
+            </h3>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-red-500 bg-gray-100 hover:bg-red-50 p-1.5 rounded-lg transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        </div>
+        <div class="overflow-y-auto p-0 custom-scrollbar">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-white sticky top-0 border-b border-gray-200">
+                    <tr class="text-xs text-gray-500 uppercase">
+                        <th class="px-4 md:px-5 py-3 font-semibold">Ngày</th>
+                        <th class="px-4 md:px-5 py-3 font-semibold text-right">USDT</th>
+                        <th class="px-4 md:px-5 py-3 font-semibold text-right">VNĐ</th>
+                    </tr>
+                </thead>
+                <tbody id="modal-tbody" class="text-sm divide-y divide-gray-100">
+                    <tr><td colspan="3" class="text-center py-10 text-gray-400">Đang tải dữ liệu...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Style riêng cho thanh cuộn cột bên phải */
+.custom-scrollbar::-webkit-scrollbar { width: 4px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+</style>

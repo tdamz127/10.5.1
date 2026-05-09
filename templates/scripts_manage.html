@@ -1,0 +1,575 @@
+<script>
+    let currentConfirmKeyHandler = null; 
+
+    function showConfirmModal(title, desc, confirmBtnText, onConfirm) {
+        const modal = document.getElementById('custom-confirm-modal');
+        if (!modal) {
+            if(window.confirm(desc.replace(/<b>|<\/b>/g, ''))) onConfirm();
+            return;
+        }
+
+        document.getElementById('cc-title').innerText = title;
+        document.getElementById('cc-desc').innerHTML = desc;
+        const okBtn = document.getElementById('cc-ok');
+        okBtn.innerText = confirmBtnText;
+        
+        modal.classList.remove('hidden');
+
+        const closeConfirmModal = () => {
+            modal.classList.add('hidden');
+            if (currentConfirmKeyHandler) {
+                document.removeEventListener('keydown', currentConfirmKeyHandler);
+                currentConfirmKeyHandler = null;
+            }
+        };
+
+        currentConfirmKeyHandler = function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                closeConfirmModal();
+                onConfirm();
+            } else if (e.key === 'Escape') {
+                closeConfirmModal();
+            }
+        };
+        document.addEventListener('keydown', currentConfirmKeyHandler);
+
+        document.getElementById('cc-cancel').onclick = closeConfirmModal;
+        
+        okBtn.onclick = () => {
+            closeConfirmModal();
+            onConfirm();
+        };
+    }
+
+    function confirmCancelOrder(orderId, symbol) {
+        showConfirmModal(
+            'Hủy Lệnh Mua', 
+            `Bạn có chắc chắn muốn <b>HỦY</b> lệnh mua ${symbol} này không?`,
+            'Đồng ý Hủy',
+            () => cancelOrderDirect(orderId, symbol)
+        );
+    }
+
+    function cancelOrderDirect(orderId, symbol) {
+        fetch('/api/cancel-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: orderId, symbol: symbol })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') { showToast(data.message, 'success'); refreshData(); } 
+            else { showToast(data.message, 'error'); }
+        }).catch(err => { showToast("Lỗi mạng hoặc máy chủ không phản hồi!", 'error'); });
+    }
+
+    function confirmClearOrder(orderId, symbol) {
+        showConfirmModal(
+            'Đánh Dấu Bán Hết',
+            `Bạn có chắc chắn lô <b>${symbol}</b> này đã được bán sạch (hoặc bán tay ở ngoài)?<br><br>Hệ thống sẽ <b>ẩn nút Bán Thêm</b> đi cho gọn màn hình.`,
+            'Xác Nhận',
+            () => clearOrderDirect(orderId)
+        );
+    }
+
+    function clearOrderDirect(orderId) {
+        fetch('/api/clear-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: orderId })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') { showToast(data.message, 'success'); refreshData(); } 
+            else { showToast(data.message, 'error'); }
+        }).catch(err => { showToast("Lỗi mạng hoặc máy chủ không phản hồi!", 'error'); });
+    }
+
+    function confirmCancelGroup(btnElement, idsStr, symbol) {
+        if(!idsStr) return;
+        const ids = idsStr.split(',');
+        showConfirmModal(
+            'Hủy Lưới Bán',
+            `Bạn có chắc chắn muốn <b>HỦY TẤT CẢ ${ids.length} lệnh</b> chờ bán của ${symbol} không?`,
+            'Hủy Tất Cả',
+            () => cancelGroupOrdersDirect(btnElement, ids, symbol)
+        );
+    }
+
+    async function cancelGroupOrdersDirect(btn, ids, symbol) {
+        btn.disabled = true;
+        btn.innerHTML = 'Đang hủy...';
+
+        let successCount = 0;
+        showToast(`Đang tiến hành hủy ${ids.length} lệnh...`, 'success');
+
+        for(let id of ids) {
+            try {
+                const res = await fetch('/api/cancel-order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order_id: id, symbol: symbol })
+                });
+                const data = await res.json();
+                if(data.status === 'success') successCount++;
+            } catch(e) {}
+            await new Promise(r => setTimeout(r, 150));
+        }
+        
+        showToast(`Đã hủy thành công ${successCount}/${ids.length} lệnh!`, successCount > 0 ? 'success' : 'error');
+        refreshData();
+    }
+
+    let currentEditState = { side: '', oldUsdt: 0, oldQty: 0, baseAsset: '', buyPrice: 0 };
+
+    function openEditModal(orderId, symbol, side, usdtVal, currentPrice, qty, buyPrice = 0) {
+        if (!orderId || orderId === 'None' || orderId === '') { showToast("Không tìm thấy ID lệnh hợp lệ", "error"); return; }
+        
+        currentPrice = parseFloat(Number(currentPrice).toFixed(8));
+        buyPrice = parseFloat(Number(buyPrice).toFixed(8));
+        
+        const label = side === 'BUY' ? 'MUA' : 'BÁN';
+        const colorClass = side === 'BUY' ? 'text-green-600' : 'text-red-600';
+        const baseAsset = symbol.replace('USDT', '').replace('USDC', '');
+        
+        currentEditState.side = side;
+        currentEditState.oldUsdt = usdtVal;
+        currentEditState.oldQty = qty;
+        currentEditState.baseAsset = baseAsset;
+        currentEditState.buyPrice = buyPrice;
+
+        document.getElementById('edit-modal-title').innerHTML = `Sửa Lệnh <span class="${colorClass}">${label}</span> ${symbol}`;
+        document.getElementById('edit-old-price').innerText = currentPrice;
+        document.getElementById('edit-old-qty').innerText = `${qty} ${baseAsset}`;
+        document.getElementById('edit-old-usdt').innerText = `~${usdtVal.toFixed(2)} USDT`;
+        
+        document.getElementById('edit-old-profit-row').classList.add('hidden');
+        document.getElementById('edit-new-profit-row').classList.add('hidden');
+
+        document.getElementById('edit-order-id').value = orderId;
+        document.getElementById('edit-symbol').value = symbol;
+        document.getElementById('edit-side').value = side;
+        document.getElementById('edit-usdt-val').value = usdtVal;
+        document.getElementById('edit-qty-val').value = qty;
+
+        const inputPrice = document.getElementById('edit-new-price');
+        inputPrice.value = currentPrice;
+        
+        calculateNewOrder();
+
+        document.getElementById('edit-error-msg').classList.add('hidden');
+        const btn = document.getElementById('btn-submit-edit');
+        btn.disabled = false; btn.innerHTML = 'Xác nhận'; btn.classList.remove('opacity-70', 'cursor-not-allowed');
+
+        document.getElementById('edit-order-modal').classList.remove('hidden');
+        setTimeout(() => { inputPrice.focus(); inputPrice.select(); }, 100);
+    }
+
+    function calculateNewOrder() {
+        let newPrice = parseFloat(document.getElementById('edit-new-price').value);
+        const elQty = document.getElementById('edit-new-qty');
+        const elUsdt = document.getElementById('edit-new-usdt');
+        
+        if (isNaN(newPrice) || newPrice <= 0) { elQty.innerText = '-'; elUsdt.innerText = '-'; return; }
+        
+        newPrice = parseFloat(Number(newPrice).toFixed(8));
+
+        if (currentEditState.side === 'BUY') {
+            const newQty = currentEditState.oldUsdt / newPrice;
+            elUsdt.innerHTML = `~${currentEditState.oldUsdt.toFixed(2)} USDT <span class="text-xs text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded ml-1 font-medium">Cố định</span>`;
+            elQty.innerText = `${truncateDecimals(newQty, 8)} ${currentEditState.baseAsset}`;
+        }
+    }
+
+    function closeEditModal() { document.getElementById('edit-order-modal').classList.add('hidden'); }
+
+    function submitEditOrder() {
+        const orderId = document.getElementById('edit-order-id').value;
+        const symbol = document.getElementById('edit-symbol').value;
+        const side = document.getElementById('edit-side').value;
+        const usdtVal = document.getElementById('edit-usdt-val').value;
+        const qtyVal = document.getElementById('edit-qty-val').value;
+        let newPrice = parseFloat(document.getElementById('edit-new-price').value);
+        const errorMsg = document.getElementById('edit-error-msg');
+        const btn = document.getElementById('btn-submit-edit');
+
+        if (isNaN(newPrice) || newPrice <= 0) {
+            errorMsg.innerText = "❌ Giá trị nhập vào không hợp lệ!"; errorMsg.classList.remove('hidden'); return;
+        }
+        newPrice = parseFloat(Number(newPrice).toFixed(8));
+
+        errorMsg.classList.add('hidden');
+        btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
+        btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang kiểm tra giá...`;
+
+        // Lấy giá qua API nội bộ (chống CORS)
+        fetch(`/api/btc-price?symbol=${symbol}`)
+        .then(res => res.json())
+        .then(marketData => {
+            const currentMarketPrice = parseFloat(marketData.price);
+            if (currentMarketPrice > 0) {
+                if (side === 'BUY' && newPrice > currentMarketPrice) {
+                    errorMsg.innerText = `❌ Lỗi chặn tự động: Giá sửa để MUA (${newPrice}$) đang CAO HƠN giá thị trường (${currentMarketPrice}$). Vui lòng sửa lại!`;
+                    errorMsg.classList.remove('hidden');
+                    btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận';
+                    return;
+                }
+                if (side === 'SELL' && newPrice < currentMarketPrice) {
+                    errorMsg.innerText = `❌ Lỗi chặn tự động: Giá sửa để BÁN (${newPrice}$) đang THẤP HƠN giá thị trường (${currentMarketPrice}$). Tránh bán lỗ!`;
+                    errorMsg.classList.remove('hidden');
+                    btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận';
+                    return;
+                }
+            }
+
+            const doEditSubmit = () => {
+                btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
+                btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang xử lý...`;
+                fetch('/api/edit-order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order_id: orderId, symbol: symbol, side: side, usdt_val: usdtVal, qty: qtyVal, new_price: newPrice })
+                }).then(res => res.json()).then(data => {
+                    if (data.status === 'success') { closeEditModal(); showToast(data.message, 'success'); refreshData(); } 
+                    else { errorMsg.innerText = "❌ " + data.message; errorMsg.classList.remove('hidden'); btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận'; }
+                }).catch(err => {
+                    errorMsg.innerText = "❌ Lỗi mạng hoặc máy chủ không phản hồi!"; errorMsg.classList.remove('hidden'); btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận';
+                });
+            };
+
+            let needsConfirm = false;
+            let confirmTitle = '';
+            let confirmMsg = '';
+
+            // Sửa mua thấp hơn 1% -> báo %
+            if (side === 'BUY' && currentMarketPrice > 0 && newPrice <= currentMarketPrice * 0.99) {
+                needsConfirm = true;
+                let percentDiff = ((currentMarketPrice - newPrice) / currentMarketPrice * 100).toFixed(2);
+                confirmTitle = 'Xác nhận sửa lệnh mua';
+                confirmMsg = `Giá mua mới <b>${newPrice}</b> đang thấp hơn <b>${percentDiff}%</b> so với giá thị trường <b>${currentMarketPrice}</b>.<br><br>Bạn có muốn tiếp tục sửa lệnh?`;
+            } 
+            // Sửa bán cao hơn 1% so với giá mua -> báo %
+            else if (side === 'SELL' && currentEditState.buyPrice > 0 && newPrice >= currentEditState.buyPrice * 1.01) {
+                needsConfirm = true;
+                let percentDiff = ((newPrice - currentEditState.buyPrice) / currentEditState.buyPrice * 100).toFixed(2);
+                confirmTitle = 'Xác nhận chốt lời';
+                confirmMsg = `Giá bán mới <b>${newPrice}</b> đang cao hơn <b>${percentDiff}%</b> so với giá mua vào (<b>${currentEditState.buyPrice}</b>).<br><br>Bạn có chắc chắn muốn chốt lời ở mức này?`;
+            }
+
+            if (needsConfirm) {
+                btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận';
+                showConfirmModal(confirmTitle, confirmMsg, 'Đồng ý sửa', doEditSubmit);
+            } else {
+                doEditSubmit();
+            }
+
+        }).catch(err => {
+            errorMsg.innerText = "❌ Lỗi không lấy được giá thị trường để kiểm tra, vui lòng thử lại!"; errorMsg.classList.remove('hidden');
+            btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Xác nhận';
+        });
+    }
+
+    let currentSellHoldingState = { buyOrderId: '', symbol: '', qty: 0, buyPrice: 0, baseAsset: '', idsToCancel: '' };
+
+    function openSellHoldingModal(buyOrderId, symbol, qty, buyPrice, idsToCancel = '') {
+        buyPrice = parseFloat(Number(buyPrice).toFixed(8));
+        
+        currentSellHoldingState = { 
+            buyOrderId: buyOrderId,
+            symbol: symbol, 
+            qty: parseFloat(qty), 
+            buyPrice: buyPrice, 
+            baseAsset: symbol.replace('USDT', '').replace('USDC', ''),
+            idsToCancel: idsToCancel
+        };
+
+        if (idsToCancel) {
+            document.getElementById('sh-modal-title').innerHTML = `Sửa Lưới Bán <span class="text-blue-600">${symbol}</span>`;
+        } else {
+            document.getElementById('sh-modal-title').innerHTML = `Bán Chốt Lời <span class="text-red-600">${symbol}</span>`;
+        }
+
+        document.getElementById('sh-buy-price').innerText = buyPrice;
+        document.getElementById('sh-qty').innerText = `${qty} ${currentSellHoldingState.baseAsset}`;
+        
+        const usdtSpent = qty * buyPrice;
+        document.getElementById('sh-buy-usdt').innerText = `~${usdtSpent.toFixed(2)} USDT`;
+        
+        document.getElementById('sh-split-count').value = 1;
+        document.getElementById('sh-price-step').value = 100;
+        
+        const inputPrice = document.getElementById('sh-sell-price');
+        inputPrice.value = parseFloat((buyPrice + 300).toFixed(8)); 
+        
+        calculateSellHolding();
+
+        document.getElementById('sh-error-msg').classList.add('hidden');
+        const btn = document.getElementById('btn-submit-sh');
+        btn.disabled = false; btn.innerHTML = idsToCancel ? 'Lưu Lưới Mới' : 'Đặt Lệnh Bán'; btn.classList.remove('opacity-70', 'cursor-not-allowed');
+        
+        btn.onclick = submitSellHoldingOrder;
+
+        document.getElementById('sell-holding-modal').classList.remove('hidden');
+        setTimeout(() => { inputPrice.focus(); inputPrice.select(); }, 100);
+    }
+
+    function calculateSellHolding() {
+        let sellPrice = parseFloat(document.getElementById('sh-sell-price').value);
+        const count = parseInt(document.getElementById('sh-split-count').value) || 1;
+        const step = parseFloat(document.getElementById('sh-price-step').value) || 0;
+        
+        const elUsdt = document.getElementById('sh-usdt');
+        const elProfit = document.getElementById('sh-profit');
+        const previewContainer = document.getElementById('sh-preview-orders');
+        const badgeCount = document.getElementById('sh-order-count-badge');
+        
+        if (isNaN(sellPrice) || sellPrice <= 0 || count < 1) { 
+            elUsdt.innerText = '-'; 
+            elProfit.innerText = '-'; 
+            previewContainer.innerHTML = '';
+            badgeCount.innerText = '0 lệnh';
+            return; 
+        }
+
+        badgeCount.innerText = `${count} lệnh`;
+
+        let totalUsdt = 0;
+        let baseQty = Math.floor((currentSellHoldingState.qty / count) * 100000000) / 100000000;
+        let previewHtml = '';
+
+        for(let i=0; i<count; i++) {
+            let p = parseFloat(Number(sellPrice + (i * step)).toFixed(8));
+            
+            let qtyForThisOrder = baseQty;
+            if (i === count - 1) {
+                qtyForThisOrder = parseFloat((currentSellHoldingState.qty - baseQty * (count - 1)).toFixed(8));
+            }
+
+            totalUsdt += (p * qtyForThisOrder);
+            
+            previewHtml += `
+                <div class="flex justify-between items-center bg-red-50 px-3 py-2 rounded mb-2 border border-red-100 hover:bg-red-100 transition-colors">
+                    <span class="text-red-800 font-bold w-6">#${i+1}</span>
+                    <span class="flex-1 text-center font-medium text-sm">${qtyForThisOrder.toFixed(8).replace(/\.?0+$/, '')} ${currentSellHoldingState.baseAsset}</span>
+                    <span class="text-gray-500 text-xs px-2">Giá:</span>
+                    <span class="font-semibold text-red-600 flex-1 text-right text-sm">${p}</span>
+                </div>`;
+        }
+
+        previewContainer.innerHTML = previewHtml;
+        elUsdt.innerText = `~${truncateDecimals(totalUsdt, 2)} USDT`;
+
+        const totalCost = currentSellHoldingState.qty * currentSellHoldingState.buyPrice;
+        const profit = totalUsdt - totalCost;
+        elProfit.innerText = `${profit > 0 ? '+' : ''}${profit.toFixed(2)} USDT`;
+        elProfit.className = `font-bold text-lg ${profit > 0.001 ? 'text-green-600' : (profit < -0.001 ? 'text-red-600' : 'text-gray-600')}`;
+    }
+
+    function closeSellHoldingModal() { 
+        document.getElementById('sell-holding-modal').classList.add('hidden'); 
+    }
+
+    function submitSellHoldingOrder() {
+        let sellPrice = parseFloat(document.getElementById('sh-sell-price').value);
+        const count = parseInt(document.getElementById('sh-split-count').value) || 1;
+        const step = parseFloat(document.getElementById('sh-price-step').value) || 0;
+        const errorMsg = document.getElementById('sh-error-msg');
+        const btn = document.getElementById('btn-submit-sh');
+        const symbol = currentSellHoldingState.symbol;
+
+        if (isNaN(sellPrice) || sellPrice <= 0 || count < 1) {
+            errorMsg.innerText = "❌ Thông tin thiết lập lưới bán không hợp lệ!"; 
+            errorMsg.classList.remove('hidden'); 
+            return;
+        }
+
+        errorMsg.classList.add('hidden');
+        btn.disabled = true; 
+        btn.classList.add('opacity-70', 'cursor-not-allowed');
+        btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang kiểm tra giá...`;
+
+        // Lấy giá qua API nội bộ
+        fetch(`/api/btc-price?symbol=${symbol}`)
+        .then(res => res.json())
+        .then(async marketData => {
+            const currentMarketPrice = parseFloat(marketData.price);
+            
+            if (currentMarketPrice > 0 && sellPrice < currentMarketPrice) {
+                errorMsg.innerText = `❌ Lỗi chặn tự động: Giá đặt bán khởi đầu (${sellPrice}$) đang THẤP HƠN giá thị trường hiện tại (${currentMarketPrice}$). Tránh bán lỗ!`;
+                errorMsg.classList.remove('hidden');
+                btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = currentSellHoldingState.idsToCancel ? 'Lưu Lưới Mới' : 'Đặt Lệnh Bán';
+                return;
+            }
+
+            const doSellSubmit = async () => {
+                btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
+                btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang dọn & tạo lệnh...`;
+
+                if (currentSellHoldingState.idsToCancel) {
+                    const ids = currentSellHoldingState.idsToCancel.split(',');
+                    showToast(`Đang dọn dẹp ${ids.length} lệnh cũ để tạo lưới mới...`, 'success');
+                    for(let id of ids) {
+                        try {
+                            await fetch('/api/cancel-order', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ order_id: id, symbol: currentSellHoldingState.symbol })
+                            });
+                        } catch (err) {}
+                        await new Promise(r => setTimeout(r, 100)); 
+                    }
+                }
+
+                let successCount = 0;
+                let errorMessages = [];
+                let baseQty = Math.floor((currentSellHoldingState.qty / count) * 100000000) / 100000000;
+
+                for(let i=0; i<count; i++) {
+                    let p = parseFloat(Number(sellPrice + (i * step)).toFixed(8));
+                    
+                    let qtyForThisOrder = baseQty;
+                    if (i === count - 1) {
+                        qtyForThisOrder = parseFloat((currentSellHoldingState.qty - baseQty * (count - 1)).toFixed(8));
+                    }
+
+                    try {
+                        const response = await fetch('/api/create-order', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ 
+                                symbol: currentSellHoldingState.symbol, 
+                                side: 'SELL', 
+                                price: p, 
+                                amount: qtyForThisOrder,
+                                buy_order_id: currentSellHoldingState.buyOrderId
+                            })
+                        });
+                        const data = await response.json();
+                        if (data.status === 'success') {
+                            successCount++;
+                        } else {
+                            errorMessages.push(`Đơn #${i+1}: ${data.message}`);
+                        }
+                    } catch (err) {
+                        errorMessages.push(`Đơn #${i+1}: Lỗi mạng`);
+                    }
+                    
+                    if(i < count - 1) await new Promise(r => setTimeout(r, 150)); 
+                }
+
+                if (successCount === count) {
+                    closeSellHoldingModal(); 
+                    showToast(`Thành công! Đã lên lưới ${count} lệnh mới.`, 'success'); 
+                    refreshData(); 
+                } else {
+                    errorMsg.innerHTML = `❌ Đã đặt ${successCount}/${count} lệnh.<br>` + errorMessages.join('<br>');
+                    errorMsg.classList.remove('hidden');
+                    btn.disabled = false; 
+                    btn.classList.remove('opacity-70', 'cursor-not-allowed'); 
+                    btn.innerHTML = currentSellHoldingState.idsToCancel ? 'Thử lại' : 'Đặt Lệnh Bán';
+                    refreshData();
+                }
+            };
+
+            // Bán cao hơn >= 1% so với giá mua -> hỏi confirm kèm % cụ thể
+            if (currentSellHoldingState.buyPrice > 0 && sellPrice >= currentSellHoldingState.buyPrice * 1.01) {
+                let percentDiff = ((sellPrice - currentSellHoldingState.buyPrice) / currentSellHoldingState.buyPrice * 100).toFixed(2);
+                
+                btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = currentSellHoldingState.idsToCancel ? 'Lưu Lưới Mới' : 'Đặt Lệnh Bán';
+                showConfirmModal(
+                    'Xác nhận bán chốt lời',
+                    `Giá bán khởi đầu <b>${sellPrice}</b> đang cao hơn <b>${percentDiff}%</b> so với giá mua vào (<b>${currentSellHoldingState.buyPrice}</b>).<br><br>Bạn có chắc chắn muốn đặt lệnh bán chốt lời không?`,
+                    'Đồng ý bán',
+                    doSellSubmit
+                );
+            } else {
+                doSellSubmit();
+            }
+
+        })
+        .catch(err => {
+            errorMsg.innerText = "❌ Lỗi không lấy được giá thị trường để kiểm tra, vui lòng thử lại!"; errorMsg.classList.remove('hidden');
+            btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = currentSellHoldingState.idsToCancel ? 'Lưu Lưới Mới' : 'Đặt Lệnh Bán';
+        });
+    }
+
+    function openAutoSellModal(orderId, symbol, qty, buyPrice) {
+        currentSellHoldingState = { 
+            buyOrderId: orderId, symbol: symbol, qty: parseFloat(qty), 
+            buyPrice: parseFloat(buyPrice), baseAsset: symbol.replace('USDT', ''), idsToCancel: ''
+        };
+
+        // Đổi sang màu indigo
+        document.getElementById('sh-modal-title').innerHTML = `⏱ Hẹn Bán Tự Động <span class="text-indigo-600">${symbol}</span><br><span class="text-xs text-gray-500 font-normal">Sẽ tự động rải lệnh bán khi lệnh mua khớp 100%</span>`;
+        document.getElementById('sh-buy-price').innerText = buyPrice;
+        document.getElementById('sh-qty').innerText = `${qty} ${currentSellHoldingState.baseAsset}`;
+        document.getElementById('sh-buy-usdt').innerText = `~${(qty * buyPrice).toFixed(2)} USDT`;
+        
+        document.getElementById('sh-split-count').value = 1;
+        document.getElementById('sh-price-step').value = 100;
+        document.getElementById('sh-sell-price').value = parseFloat((buyPrice + 300).toFixed(8)); 
+        
+        calculateSellHolding();
+
+        document.getElementById('sh-error-msg').classList.add('hidden');
+        const btn = document.getElementById('btn-submit-sh');
+        btn.disabled = false; btn.innerHTML = 'Lưu Cấu Hình Hẹn'; btn.classList.remove('opacity-70', 'cursor-not-allowed');
+        
+        btn.onclick = submitAutoSellConfig; 
+
+        document.getElementById('sell-holding-modal').classList.remove('hidden');
+    }
+
+    function submitAutoSellConfig() {
+        let sellPrice = parseFloat(document.getElementById('sh-sell-price').value);
+        const count = parseInt(document.getElementById('sh-split-count').value) || 1;
+        const step = parseFloat(document.getElementById('sh-price-step').value) || 0;
+        const errorMsg = document.getElementById('sh-error-msg');
+        const btn = document.getElementById('btn-submit-sh');
+
+        if (isNaN(sellPrice) || sellPrice <= 0 || count < 1) {
+            errorMsg.innerText = "❌ Thông tin thiết lập lưới bán không hợp lệ!"; 
+            errorMsg.classList.remove('hidden'); return;
+        }
+
+        btn.disabled = true; btn.innerHTML = 'Đang lưu...';
+
+        fetch('/api/setup-auto-sell', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                order_id: currentSellHoldingState.buyOrderId,
+                symbol: currentSellHoldingState.symbol,
+                sell_price: sellPrice,
+                split_count: count,
+                price_step: step
+            })
+        }).then(res => res.json()).then(data => {
+            if (data.status === 'success') {
+                closeSellHoldingModal(); showToast(data.message, 'success'); refreshData();
+            } else {
+                errorMsg.innerText = data.message; errorMsg.classList.remove('hidden');
+                btn.disabled = false; btn.innerHTML = 'Lưu Cấu Hình Hẹn';
+            }
+        }).catch(err => {
+            errorMsg.innerText = 'Lỗi mạng!'; errorMsg.classList.remove('hidden');
+            btn.disabled = false; btn.innerHTML = 'Lưu Cấu Hình Hẹn';
+        });
+    }
+
+    function cancelAutoSell(orderId) {
+        showConfirmModal('Hủy Hẹn Bán', 'Bạn có muốn hủy cài đặt hẹn bán tự động cho lệnh này?', 'Đồng ý', () => {
+            fetch('/api/cancel-auto-sell', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId })
+            }).then(res => res.json()).then(data => {
+                if (data.status === 'success') {
+                    showToast(data.message, 'success'); refreshData();
+                } else {
+                    showToast(data.message, 'error');
+                }
+            });
+        });
+    }
+</script>

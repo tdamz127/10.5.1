@@ -1,0 +1,229 @@
+<script>
+    // 1. Fetch số dư thực tế
+    function fetchBalances() {
+        fetch('/api/balances')
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                userBalances = data.balances;
+                updateAvailableBalanceUI();
+            }
+        })
+        .catch(err => console.error('Lỗi lấy số dư ví:', err));
+    }
+
+    // 2. Cập nhật giao diện số dư USDT
+    function updateAvailableBalanceUI() {
+        let available = userBalances['USDT'] || 0;
+        let truncated = Math.floor(available * 100) / 100;
+        document.getElementById('create-available-bal').innerText = truncated.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    // 3. Hàm điền MAX (Áp dụng trừ đi 0.1% dự phòng và chỉ lấy số nguyên)
+    function setMaxCreateAmount() {
+        let available = userBalances['USDT'] || 0;
+        let safeMax = Math.floor(available * 0.999);
+        
+        if (safeMax > 0) {
+            document.getElementById('create-total-usdt').value = safeMax;
+            renderGridPreview();
+        }
+    }
+
+    // 4. Mở Modal và nhận giá trị btc_price truyền vào
+    function openCreateModal(currentBtcPrice = 0) {
+        document.getElementById('create-error-msg').classList.add('hidden');
+        document.getElementById('create-total-usdt').value = '';
+        document.getElementById('create-order-count').value = '1'; // <-- Mặc định là 1 đơn
+        document.getElementById('create-price-step').value = '100'; 
+        document.getElementById('grid-preview-list').innerHTML = '<div class="text-center text-gray-400 mt-10 italic">Nhập đầy đủ thông tin để xem trước lưới...</div>';
+        document.getElementById('create-order-count-badge').innerText = '0 lệnh';
+        document.getElementById('create-summary-usdt').innerText = '0 USDT';
+        
+        // Tính giá mua bắt đầu: trừ 300 giá và làm tròn xuống 100
+        let startPriceInput = document.getElementById('create-start-price');
+        if (currentBtcPrice > 0) {
+            let targetPrice = Math.floor((currentBtcPrice - 300) / 100) * 100;
+            startPriceInput.value = targetPrice;
+        } else {
+            startPriceInput.value = '';
+        }
+
+        fetchBalances(); 
+        renderGridPreview();
+
+        const btn = document.getElementById('btn-submit-create');
+        btn.disabled = false;
+        btn.innerHTML = 'Đặt Lệnh Lưới';
+        btn.classList.remove('opacity-70', 'cursor-not-allowed');
+
+        document.getElementById('create-order-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('create-total-usdt').focus(), 100);
+    }
+
+    function closeCreateModal() { 
+        document.getElementById('create-order-modal').classList.add('hidden'); 
+    }
+
+    // 5. Auto render danh sách Grid Preview
+    function renderGridPreview() {
+        const totalUsdtStr = document.getElementById('create-total-usdt').value;
+        const totalUsdt = totalUsdtStr ? parseInt(totalUsdtStr) : 0;
+        
+        const startPrice = parseFloat(document.getElementById('create-start-price').value);
+        const orderCount = parseInt(document.getElementById('create-order-count').value);
+        const priceStep = parseFloat(document.getElementById('create-price-step').value);
+        
+        const previewList = document.getElementById('grid-preview-list');
+        const badgeCount = document.getElementById('create-order-count-badge');
+        const elUsdtSummary = document.getElementById('create-summary-usdt');
+
+        if (!totalUsdt || !startPrice || !orderCount || isNaN(priceStep)) {
+            previewList.innerHTML = '<div class="text-center text-gray-400 mt-10 italic">Nhập đầy đủ thông tin để xem trước lưới...</div>';
+            badgeCount.innerText = '0 lệnh';
+            elUsdtSummary.innerText = '0 USDT';
+            return;
+        }
+
+        badgeCount.innerText = `${orderCount} lệnh`;
+        
+        const baseUsdtPerOrder = Math.floor((totalUsdt / orderCount) * 100) / 100;
+        let html = '';
+        let totalCost = 0;
+
+        for (let i = 0; i < orderCount; i++) {
+            const currentPrice = startPrice - (i * priceStep);
+            totalCost += baseUsdtPerOrder;
+            
+            html += `
+                <div class="flex justify-between items-center bg-blue-50 px-3 py-2 rounded mb-2 border border-blue-100 hover:bg-blue-100 transition-colors">
+                    <span class="text-blue-800 font-bold w-6">#${i+1}</span>
+                    <span class="text-gray-500 text-xs px-2">Mua:</span>
+                    <span class="flex-1 text-center font-medium text-sm text-green-700">~${baseUsdtPerOrder.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}$</span>
+                    <span class="text-gray-500 text-xs px-2">giá:</span>
+                    <span class="font-semibold text-gray-800 flex-1 text-right text-sm">${currentPrice.toLocaleString()}</span>
+                </div>`;
+        }
+        
+        previewList.innerHTML = html;
+        elUsdtSummary.innerText = `${totalCost.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} USDT`;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const inputUsdt = document.getElementById('create-total-usdt');
+        if (inputUsdt) {
+            inputUsdt.addEventListener('input', function() {
+                if (this.value.includes('.') || this.value.includes(',')) {
+                    this.value = this.value.replace(/[,.]/g, '.').split('.')[0];
+                }
+                renderGridPreview();
+            });
+        }
+
+        const inputs = ['create-start-price', 'create-order-count', 'create-price-step'];
+        inputs.forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.addEventListener('input', renderGridPreview);
+        });
+    });
+
+    // 6. Gửi API rải lưới
+    function submitGridBuy() {
+        const symbol = document.getElementById('create-symbol').value || 'BTCUSDT';
+        const totalUsdtStr = document.getElementById('create-total-usdt').value;
+        const totalUsdt = totalUsdtStr ? parseInt(totalUsdtStr) : 0;
+        
+        const startPrice = parseFloat(document.getElementById('create-start-price').value);
+        const orderCount = parseInt(document.getElementById('create-order-count').value);
+        const priceStep = parseFloat(document.getElementById('create-price-step').value);
+        const errorMsg = document.getElementById('create-error-msg');
+        const btn = document.getElementById('btn-submit-create');
+
+        if (!totalUsdt || !startPrice || !orderCount || isNaN(priceStep) || totalUsdt <= 0 || orderCount <= 0 || startPrice <= 0) {
+            errorMsg.innerText = "❌ Vui lòng nhập đầy đủ và chính xác các thông tin lưới mua!";
+            errorMsg.classList.remove('hidden'); 
+            return;
+        }
+        
+        let available = userBalances['USDT'] || 0;
+        let safeMax = Math.floor(available * 0.999);
+        
+        if (totalUsdt > safeMax) {
+            errorMsg.innerText = `❌ Vốn vượt mức an toàn! (Tối đa bạn chỉ nên nhập: ${safeMax} USDT)`;
+            errorMsg.classList.remove('hidden'); 
+            return;
+        }
+
+        errorMsg.classList.add('hidden');
+        btn.disabled = true;
+        btn.classList.add('opacity-70', 'cursor-not-allowed');
+        btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang kiểm tra giá...`;
+
+        // Lấy giá qua API nội bộ (chống CORS)
+        fetch(`/api/btc-price?symbol=${symbol}`)
+        .then(res => res.json())
+        .then(marketData => {
+            const currentMarketPrice = parseFloat(marketData.price);
+            
+            if (currentMarketPrice > 0 && startPrice > currentMarketPrice) {
+                errorMsg.innerText = `❌ Lỗi chặn tự động: Giá đặt mua (${startPrice.toLocaleString()}$) đang CAO HƠN giá thị trường hiện tại (${currentMarketPrice.toLocaleString()}$). Vui lòng sửa lại!`;
+                errorMsg.classList.remove('hidden');
+                btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Đặt Lệnh Lưới';
+                return;
+            }
+
+            // Hành động thực tế đẩy lên server
+            const doSubmitBuy = () => {
+                btn.disabled = true; btn.classList.add('opacity-70', 'cursor-not-allowed');
+                btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Đang xử lý...`;
+                
+                fetch('/api/create-grid-buy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbol: symbol, total_usdt: totalUsdt, start_price: startPrice, order_count: orderCount, price_step: priceStep })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        closeCreateModal();
+                        if(typeof showToast === 'function') showToast(data.message, 'success');
+                        if(typeof refreshData === 'function') refreshData();
+                        else window.location.reload();
+                    } else {
+                        errorMsg.innerText = "❌ " + data.message; errorMsg.classList.remove('hidden');
+                        btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Đặt Lệnh Lưới';
+                        setTimeout(() => refreshData(), 1500);
+                    }
+                })
+                .catch(err => {
+                    errorMsg.innerText = "❌ Lỗi mạng hoặc máy chủ không phản hồi!"; errorMsg.classList.remove('hidden');
+                    btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Đặt Lệnh Lưới';
+                });
+            };
+
+            // Nếu giá mua thấp hơn thị trường 1%, hỏi xác nhận với % cụ thể
+            if (currentMarketPrice > 0 && startPrice <= currentMarketPrice * 0.99) {
+                let percentDiff = ((currentMarketPrice - startPrice) / currentMarketPrice * 100).toFixed(2);
+                
+                btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Đặt Lệnh Lưới';
+                if(typeof showConfirmModal === 'function') {
+                    showConfirmModal(
+                        'Xác nhận lệnh mua',
+                        `Giá bắt đầu mua <b>${startPrice.toLocaleString()}</b> đang thấp hơn <b>${percentDiff}%</b> so với giá thị trường <b>${currentMarketPrice.toLocaleString()}</b>.<br><br>Bạn có chắc chắn muốn rải lưới ở vùng giá này không?`,
+                        'Đồng ý đặt',
+                        () => doSubmitBuy()
+                    );
+                } else {
+                    doSubmitBuy();
+                }
+            } else {
+                doSubmitBuy(); // Nếu không vi phạm gì thì đặt luôn
+            }
+
+        })
+        .catch(err => {
+            errorMsg.innerText = "❌ Lỗi không lấy được giá thị trường để kiểm tra, vui lòng thử lại!"; errorMsg.classList.remove('hidden');
+            btn.disabled = false; btn.classList.remove('opacity-70', 'cursor-not-allowed'); btn.innerHTML = 'Đặt Lệnh Lưới';
+        });
+    }
+</script>

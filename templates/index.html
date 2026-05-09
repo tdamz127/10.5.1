@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nhật Ký Lợi Nhuận MEXC & Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .custom-scrollbar::-webkit-scrollbar { height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-gray-50 p-2 md:p-8">
+    
+    <div id="toast-container" class="fixed top-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <div class="max-w-[1500px] mx-auto" id="dashboard-container">
+        
+        <!-- THAY THẾ TOÀN BỘ KHỐI NÀY -->
+        <div class="flex flex-col sm:flex-row items-center justify-between mb-5 gap-4 pt-12 sm:pt-0">
+            <h1 class="text-xl md:text-2xl font-bold text-gray-800 flex items-center justify-center sm:justify-start">
+                <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-blue-600 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                Dashboard Quản Lý
+            </h1>
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                <span class="text-xs text-gray-400 font-medium hidden sm:block mr-2" id="last-update-time"></span>
+                <span class="text-sm font-medium text-gray-500 bg-white px-3 py-2 rounded-lg border border-gray-200 shadow-sm hidden sm:block">
+                    Tỷ giá: {{ "{:,.0f}".format(stats.vnd_rate) }} đ/USDT
+                </span>
+                
+                <!-- BẮT ĐẦU: KHỐI GIÁ BTC TREO NỔI TRÊN MOBILE -->
+                <div class="fixed top-2 left-1/2 transform -translate-x-1/2 z-[80] sm:static sm:transform-none sm:z-auto">
+                    <span class="text-[13px] sm:text-sm font-bold text-gray-700 bg-white/90 backdrop-blur-md px-5 py-2 sm:px-3 sm:py-2 rounded-full sm:rounded-lg border border-gray-200 shadow-lg sm:shadow-sm flex items-center whitespace-nowrap">
+                        <svg class="w-4 h-4 text-orange-500 mr-1.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.477 2 12c0 5.522 4.477 10 10 10s10-4.478 10-10c0-5.523-4.477-10-10-10zm2.5 13.5c-.326.696-.983 1.054-1.84 1.157v1.843h-1.5v-1.802c-.378-.024-.766-.08-1.16-.168v-1.837c.307.126.623.212.92.257.697.106 1.077-.168 1.18-.58.113-.454-.15-.81-.98-1.078-1.158-.37-1.74-1.01-1.523-1.884.218-.88.948-1.3 1.763-1.39v-1.72h1.5v1.75c.34.02.69.06 1.04.12l-.24 1.76c-.28-.06-.57-.12-.86-.16-.62-.08-.94.13-1.02.46-.1.4.24.69.96.93 1.25.4 1.83 1.06 1.6 1.94z"/></svg>
+                        BTC: <span id="live-btc-price" class="text-orange-500 ml-1 tracking-wide">{{ "{:,.2f}".format(btc_price) if btc_price else "Đang tải..." }}</span>$
+                    </span>
+                </div>
+                <!-- KẾT THÚC: KHỐI GIÁ BTC -->
+
+                <div class="flex items-center gap-2">
+                    <button onclick="refreshData()" class="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-gray-100 transition shadow-sm flex items-center group">
+                        <svg id="refresh-icon" class="w-4 h-4 sm:mr-2 text-gray-500 group-hover:text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        <span class="hidden sm:inline">Làm mới</span>
+                    </button>
+
+                    <button onclick="openCreateModal({{ btc_price }})" class="bg-blue-600 border border-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 transition shadow-sm flex items-center">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Tạo Lệnh
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3.5 lg:col-span-1 flex flex-col justify-center">
+                <div class="text-[11px] sm:text-xs font-bold text-gray-500 mb-0.5 uppercase">Lãi Hôm Nay</div>
+                <div class="text-lg sm:text-xl font-bold {{ 'text-green-600' if stats.today > 0.001 else ('text-red-600' if stats.today < -0.001 else 'text-gray-500') }}">
+                    {{ "+" if stats.today > 0.001 else "" }}{{ "{:,.2f}".format(stats.today) }} $
+                </div>
+                <div class="text-[10px] sm:text-xs mt-0.5 font-medium {{ 'text-green-500' if stats.today > 0.001 else ('text-red-500' if stats.today < -0.001 else 'text-gray-400') }}">
+                    ({{ "+" if stats.today > 0.001 else "" }}{{ "{:,.0f}".format(stats.today * stats.vnd_rate) }}đ)
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3.5 relative lg:col-span-1 flex flex-col justify-center">
+                <div class="text-[11px] sm:text-xs font-bold text-gray-500 mb-0.5 uppercase">Lãi Tháng Này</div>
+                <div class="text-lg sm:text-xl font-bold {{ 'text-green-600' if stats.this_month > 0.001 else ('text-red-600' if stats.this_month < -0.001 else 'text-gray-500') }}">
+                    {{ "+" if stats.this_month > 0.001 else "" }}{{ "{:,.2f}".format(stats.this_month) }} $
+                </div>
+                <div class="text-[10px] sm:text-xs mt-0.5 font-medium {{ 'text-green-500' if stats.this_month > 0.001 else ('text-red-500' if stats.this_month < -0.001 else 'text-gray-400') }}">
+                    ({{ "+" if stats.this_month > 0.001 else "" }}{{ "{:,.0f}".format(stats.this_month * stats.vnd_rate) }}đ)
+                </div>
+                <button onclick="openModal()" class="absolute top-2 right-2 text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded-md transition" title="Lãi 30 ngày qua">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                </button>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-2 sm:p-2.5 lg:col-span-1 flex flex-col justify-between">
+                <div class="flex flex-col gap-[1px]">
+                    <div class="text-[11px] sm:text-xs font-bold text-gray-500 mb-[1px] uppercase leading-none">Dự kiến T{{ stats.current_month }}</div>
+                    <div class="text-[13px] sm:text-[15px] tracking-tight leading-tight font-bold {{ 'text-green-600' if stats.daily_avg > 0.001 else ('text-red-600' if stats.daily_avg < -0.001 else 'text-gray-500') }}">
+                        TB: {{ "+" if stats.daily_avg > 0.001 else "" }}{{ "{:,.2f}".format(stats.daily_avg) }}$ 
+                        <span class="text-[10px] sm:text-[11px] font-medium opacity-80 block sm:inline sm:ml-0.5 tracking-normal">({{ "+" if stats.daily_avg > 0.001 else "" }}{{ "{:,.0f}".format(stats.daily_avg * stats.vnd_rate) }}đ)</span>
+                    </div>
+                    <div class="text-[13px] sm:text-[15px] tracking-tight leading-tight font-bold {{ 'text-green-600' if stats.projected > 0.001 else ('text-red-600' if stats.projected < -0.001 else 'text-gray-500') }}">
+                        Dự: {{ "+" if stats.projected > 0.001 else "" }}{{ "{:,.2f}".format(stats.projected) }}$ 
+                        <span class="text-[10px] sm:text-[11px] font-medium opacity-80 block sm:inline sm:ml-0.5 tracking-normal">({{ "+" if stats.projected > 0.001 else "" }}{{ "{:,.0f}".format(stats.projected * stats.vnd_rate) }}đ)</span>
+                    </div>
+                </div>
+
+                <div class="border-t border-gray-100 my-1 sm:my-1.5"></div>
+                
+                <div class="flex flex-col gap-[1px]">
+                    <div class="text-[11px] sm:text-xs font-bold text-gray-500 mb-[1px] uppercase leading-none">Thực tế T{{ stats.prev_month }}</div>
+                    <div class="text-[13px] sm:text-[15px] tracking-tight leading-tight font-bold {{ 'text-green-600' if stats.last_month_avg > 0.001 else ('text-red-600' if stats.last_month_avg < -0.001 else 'text-gray-500') }}">
+                        TB: {{ "+" if stats.last_month_avg > 0.001 else "" }}{{ "{:,.2f}".format(stats.last_month_avg) }}$ 
+                        <span class="text-[10px] sm:text-[11px] font-medium opacity-80 block sm:inline sm:ml-0.5 tracking-normal">({{ "+" if stats.last_month_avg > 0.001 else "" }}{{ "{:,.0f}".format(stats.last_month_avg * stats.vnd_rate) }}đ)</span>
+                    </div>
+                    <div class="text-[13px] sm:text-[15px] tracking-tight leading-tight font-bold {{ 'text-green-600' if stats.last_month > 0.001 else ('text-red-600' if stats.last_month < -0.001 else 'text-gray-500') }}">
+                        Tổng: {{ "+" if stats.last_month > 0.001 else "" }}{{ "{:,.2f}".format(stats.last_month) }}$ 
+                        <span class="text-[10px] sm:text-[11px] font-medium opacity-80 block sm:inline sm:ml-0.5 tracking-normal">({{ "+" if stats.last_month > 0.001 else "" }}{{ "{:,.0f}".format(stats.last_month * stats.vnd_rate) }}đ)</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3.5 border-l-4 {{ 'border-l-green-500' if stats.all_time > 0.001 else ('border-l-red-500' if stats.all_time < -0.001 else 'border-l-gray-300') }} lg:col-span-1 flex flex-col justify-center">
+                <div class="text-[11px] sm:text-xs font-bold text-gray-500 mb-0.5 uppercase">Tổng Lãi (All-Time)</div>
+                <div class="text-lg sm:text-xl font-bold {{ 'text-green-600' if stats.all_time > 0.001 else ('text-red-600' if stats.all_time < -0.001 else 'text-gray-500') }}">
+                    {{ "+" if stats.all_time > 0.001 else "" }}{{ "{:,.2f}".format(stats.all_time) }} $
+                </div>
+                <div class="text-[10px] sm:text-xs mt-0.5 font-medium {{ 'text-green-500' if stats.all_time > 0.001 else ('text-red-500' if stats.all_time < -0.001 else 'text-gray-400') }}">
+                    ({{ "+" if stats.all_time > 0.001 else "" }}{{ "{:,.0f}".format(stats.all_time * stats.vnd_rate) }}đ)
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-3 col-span-2 lg:col-span-2 flex flex-col justify-center">
+                <div class="text-sm font-bold text-gray-500 mb-1.5 uppercase border-b border-gray-100 pb-1.5 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1.5">
+                    <span>Tài Sản Ví</span>
+                    <div class="flex flex-col items-end gap-1">
+                        <span class="text-[10px] sm:text-[11px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded border border-gray-200 font-bold shadow-sm" title="(BTC_Free + BTC_Lock) * Giá BTC hiện tại + USDT_Free + USDT_Lock">
+                            Giá trị hiện tại: ~{{ "{:,.2f}".format(balances['USDT']['total_usdt'] + balances['BTC']['total_usdt']) }}$
+                        </span>
+                        <span class="text-[10px] sm:text-[11px] bg-green-50 text-green-700 px-2 py-0.5 rounded border border-green-200 font-bold shadow-sm" title="USDT_Free + USDT_Lock + (BTC_Free * Giá BTC) + Giá trị các đơn Bán đang treo">
+                            Dự kiến khớp hết bán: ~{{ "{:,.2f}".format(expected_total) }}$
+                        </span>
+                    </div>
+                </div>
+                <table class="w-full text-left text-sm mt-1">
+                    <thead>
+                        <tr class="text-gray-400 text-[10px] sm:text-xs">
+                            <th class="py-0.5 font-medium w-1/5">Coin</th>
+                            <th class="py-0.5 font-medium text-center w-3/5">Free <span class="mx-1">|</span> Lock</th>
+                            <th class="py-0.5 font-medium text-right w-1/5">Quy ra USDT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-b border-gray-50">
+                            <td class="py-1 sm:py-1.5 font-bold text-gray-700 text-xs sm:text-[14px]">USDT</td>
+                            <td class="py-1 sm:py-1.5 font-medium text-gray-600 text-xs sm:text-[14px]">
+                                <div class="grid grid-cols-[1fr_auto_1fr] gap-1 sm:gap-2 items-center w-full">
+                                    <span class="text-right">{{ "{:,.2f}".format(balances['USDT']['free']) }}</span>
+                                    <span class="text-gray-300">|</span>
+                                    <span class="text-left text-yellow-600">{{ "{:,.2f}".format(balances['USDT']['locked']) }}</span>
+                                </div>
+                            </td>
+                            <td class="py-1 sm:py-1.5 text-right font-bold text-green-600 text-xs sm:text-[14px]">~{{ "{:,.2f}".format(balances['USDT']['total_usdt']) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="py-1 sm:py-1.5 font-bold text-gray-700 text-xs sm:text-[14px]">BTC</td>
+                            <td class="py-1 sm:py-1.5 font-medium text-gray-600 text-xs sm:text-[14px]">
+                                <div class="grid grid-cols-[1fr_auto_1fr] gap-1 sm:gap-2 items-center w-full">
+                                    <span class="text-right">{{ "{:,.4f}".format(balances['BTC']['free']).rstrip('0').rstrip('.')|default('0', true) }}</span>
+                                    <span class="text-gray-300">|</span>
+                                    <span class="text-left text-yellow-600">{{ "{:,.4f}".format(balances['BTC']['locked']).rstrip('0').rstrip('.')|default('0', true) }}</span>
+                                </div>
+                            </td>
+                            <td class="py-1 sm:py-1.5 text-right font-bold text-green-600 text-xs sm:text-[14px]">~{{ "{:,.2f}".format(balances['BTC']['total_usdt']) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <h2 class="text-lg font-bold text-gray-700 mb-3 ml-1">Lịch sử giao dịch (1 năm gần nhất)</h2>
+
+        <!-- MOBILE VIEW -->
+        <div class="block md:hidden space-y-4 mb-4">
+            {% for group in trades %}
+                {% set ns = namespace(pending_ids=[], pending_qty=0.0, total_group_profit=0.0) %}
+                {% for s in group.sells %}
+                    {% if s.is_pending %}
+                        {% if not s.is_auto_sell %}{% set ns.pending_ids = ns.pending_ids + [s.order_id] %}{% endif %}
+                        {% set ns.pending_qty = ns.pending_qty + s.sell_qty %}
+                        {% if s.est_profit is not none %}{% set ns.total_group_profit = ns.total_group_profit + s.est_profit %}{% endif %}
+                    {% else %}
+                        {% if s.profit is not none %}{% set ns.total_group_profit = ns.total_group_profit + s.profit %}{% endif %}
+                    {% endif %}
+                {% endfor %}
+
+                <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden flex flex-col text-sm">
+                    <div class="p-3 bg-gray-50 border-b border-gray-200">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="font-bold text-gray-800 text-base">{{ group.symbol }}</div>
+                            <div class="text-[11px]">
+                                {% if group.is_pending_buy %}
+                                    <span class="bg-yellow-300 text-yellow-900 border border-yellow-400 px-2 py-0.5 rounded font-bold animate-pulse">{{ group.buy_time }}</span>
+                                {% else %}
+                                    <span class="text-gray-500">{{ group.buy_time }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[13px] mb-2">
+                            <div><span class="text-gray-500">Giá mua:</span> <span class="font-bold text-green-600">{{ "{:,.8f}".format(group.buy_price).rstrip('0').rstrip('.') if group.buy_price > 0 else '-' }}</span></div>
+                            <div class="text-right"><span class="text-gray-500">USDT:</span> <span class="font-bold text-green-700">~{{ "{:,.2f}".format(group.buy_usdt) }}$</span></div>
+                        </div>
+                        <div class="flex justify-between items-center text-[13px]">
+                            <span class="text-gray-500">Số lượng: <span class="font-bold text-gray-800">{{ "{:,.8f}".format(group.buy_qty).rstrip('0').rstrip('.') }}</span></span>
+                            {% if group.remaining_qty > 0.00000001 and not group.is_pending_buy %}
+                                <span class="text-[11px] text-green-700 bg-green-100 px-1.5 py-0.5 rounded font-medium border border-green-200">Còn: {{ "{:,.8f}".format(group.remaining_qty).rstrip('0').rstrip('.') }}</span>
+                            {% endif %}
+                        </div>
+
+                        {% if group.is_pending_buy %}
+                            <div class="flex gap-2 mt-3">
+                                <button onclick="openEditModal('{{ group.order_id }}', '{{ group.symbol }}', 'BUY', {{ group.buy_usdt }}, {{ group.buy_price }}, {{ group.buy_qty }}, 0)" class="flex-[3] bg-white text-blue-600 px-3 py-1.5 rounded-lg border border-blue-300 font-bold shadow-sm">Sửa Mua</button>
+                                
+                                {% if group.auto_sell %}
+                                    <button onclick="cancelAutoSell('{{ group.order_id }}')" class="flex-[4] bg-white text-slate-600 px-3 py-1.5 rounded-lg border border-slate-300 font-bold shadow-sm">Hủy Hẹn Bán</button>
+                                {% else %}
+                                    <button onclick="openAutoSellModal('{{ group.order_id }}', '{{ group.symbol }}', {{ group.buy_qty }}, {{ group.buy_price }})" class="flex-[4] bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-lg border border-indigo-200 hover:bg-indigo-100 font-bold shadow-sm transition">Hẹn Bán</button>
+                                {% endif %}
+
+                                <button onclick="confirmCancelOrder('{{ group.order_id }}', '{{ group.symbol }}')" class="flex-[3] bg-white text-red-600 px-3 py-1.5 rounded-lg border border-red-300 font-bold shadow-sm">Hủy Mua</button>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    {% if group.sells|length > 0 %}
+                        <div class="p-3 border-b border-gray-100">
+                            <div class="text-[10px] font-bold {% if group.auto_sell %}text-indigo-500{% else %}text-red-500{% endif %} mb-2 uppercase flex items-center">
+                                <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg> 
+                                {% if group.auto_sell %} LƯỚI HẸN BÁN TỰ ĐỘNG {% else %} CÁC LỆNH BÁN RA {% endif %}
+                            </div>
+                            <div class="space-y-2">
+                                {% for s in group.sells %}
+                                <div class="{% if s.is_auto_sell %}bg-indigo-50/50 border-indigo-100{% else %}bg-red-50/50 border-red-100/50{% endif %} p-2.5 rounded-lg border">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <div class="text-[11px] text-gray-500">
+                                            {% if s.is_pending %} 
+                                                {% if s.is_auto_sell %}
+                                                    <span class="text-indigo-600 font-bold px-1.5 py-0.5 bg-indigo-100 rounded">{{ s.sell_time }}</span> 
+                                                {% else %}
+                                                    <span class="text-yellow-600 font-bold animate-pulse px-1.5 bg-yellow-100 rounded">{{ s.sell_time }}</span> 
+                                                {% endif %}
+                                            {% else %} 
+                                                {{ s.sell_time }} 
+                                            {% endif %}
+                                        </div>
+                                        <div class="text-[12px] font-bold {% if s.is_auto_sell %}text-indigo-600{% else %}text-red-600{% endif %}">{{ "{:,.8f}".format(s.sell_price).rstrip('0').rstrip('.') }}</div>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <div class="text-[12px] text-gray-600">Bán: {{ "{:,.8f}".format(s.sell_qty).rstrip('0').rstrip('.') }}</div>
+                                        {% if s.is_pending %}
+                                            {% if s.est_profit is not none %}
+                                                {% set ep = s.est_profit|round(2) %}
+                                                <span class="text-[11px] font-bold {{ 'text-green-600' if ep > 0.001 else ('text-red-600' if ep < -0.001 else 'text-gray-500') }}">(Dự: {{ "+" if ep > 0.001 else "" }}{{ "{:,.2f}".format(s.est_profit) }}$)</span>
+                                            {% endif %}
+                                        {% else %}
+                                            {% set rp = s.profit|round(2) %}
+                                            {% if rp > 0.001 %}
+                                                <span class="text-[11px] font-bold bg-green-100 text-green-800 px-1.5 py-0.5 rounded border border-green-200">+{{ "{:,.2f}".format(s.profit) }}$</span>
+                                            {% elif rp < -0.001 %}
+                                                <span class="text-[11px] font-bold bg-red-100 text-red-800 px-1.5 py-0.5 rounded border border-red-200">{{ "{:,.2f}".format(s.profit) }}$</span>
+                                            {% else %}
+                                                <span class="text-[11px] font-bold bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded border border-gray-300">0.00$</span>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% if not group.is_pending_buy %}
+                        <div class="p-3 bg-white">
+                            {% if group.sells|length > 0 %}
+                                {% set tgp = ns.total_group_profit|round(2) %}
+                                <div class="text-xs font-bold text-center mb-2 {{ 'text-green-700 bg-green-50 border-green-200' if tgp > 0.001 else ('text-red-700 bg-red-50 border-red-200' if tgp < -0.001 else 'text-gray-600 bg-gray-100 border-gray-300') }} border px-2 py-1.5 rounded">
+                                    Tổng lời nhóm: {{ "+" if tgp > 0.001 else "" }}{{ "{:,.2f}".format(ns.total_group_profit) }}$
+                                </div>
+                            {% endif %}
+                            
+                            <div class="flex gap-2">
+                                {% if group.remaining_qty > 0.00000001 %}
+                                    <button onclick="openSellHoldingModal('{{ group.order_id }}', '{{ group.symbol }}', {{ group.remaining_qty }}, {{ group.buy_price }})" class="flex-[3] bg-red-500 text-white px-2 py-2 rounded-lg text-[12px] font-bold shadow-sm">Bán Thêm</button>
+                                    <button onclick="confirmClearOrder('{{ group.order_id }}', '{{ group.symbol }}')" class="flex-[1] bg-gray-100 text-gray-600 border border-gray-300 hover:bg-gray-200 px-2 py-2 rounded-lg text-[11px] font-bold shadow-sm flex items-center justify-center" title="Đánh dấu đã bán hết">Xong</button>
+                                {% endif %}
+                                
+                                {% if ns.pending_ids|length > 0 %}
+                                    {% set total_resell_qty = group.remaining_qty + ns.pending_qty %}
+                                    <button onclick="openSellHoldingModal('{{ group.order_id }}', '{{ group.symbol }}', {{ total_resell_qty }}, {{ group.buy_price }}, '{{ ns.pending_ids | join(',') }}')" class="flex-1 bg-blue-50 text-blue-700 border border-blue-200 px-2 py-2 rounded-lg text-[12px] font-bold shadow-sm">Sửa Lưới</button>
+                                    <button onclick="confirmCancelGroup(this, '{{ ns.pending_ids | join(',') }}', '{{ group.symbol }}')" class="flex-1 bg-white text-red-600 border border-red-200 px-2 py-2 rounded-lg text-[12px] font-bold shadow-sm">Hủy Lưới</button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                </div>
+            {% else %}
+                <div class="p-8 text-center bg-white rounded-xl border border-gray-200 text-gray-400 text-sm">Chưa có dữ liệu giao dịch nào.</div>
+            {% endfor %}
+        </div>
+
+        <!-- PC VIEW -->
+        <div class="hidden md:block bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden mb-4">
+            <div id="main-table-scroll" class="w-full">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200">
+                        <tr>
+                            <th class="py-2.5 px-3 border-r border-gray-200 bg-gray-100 text-center">Cặp GD</th>
+                            <th class="py-2.5 px-3 border-r border-gray-200 bg-gray-100 text-center">Số Lượng</th>
+                            <th class="py-2.5 px-3 text-green-700 bg-gray-100 text-center">Thời gian Mua</th>
+                            <th class="py-2.5 px-3 text-green-700 bg-gray-100 text-center">Giá Mua</th>
+                            <th class="py-2.5 px-3 text-green-700 border-r border-gray-200 bg-gray-100 text-center">USDT Mua</th>
+                            <th class="py-2.5 px-3 text-red-700 bg-red-50 text-center">Thời gian Bán</th>
+                            <th class="py-2.5 px-3 text-red-700 bg-red-50 text-center">Giá Bán</th>
+                            <th class="py-2.5 px-3 text-red-700 bg-red-50 border-r border-gray-200 text-center">USDT Bán</th>
+                            <th class="py-2.5 px-3 text-center text-gray-700 bg-red-50 border-r border-gray-200">Đơn Bán</th>
+                            <th class="py-2.5 px-3 text-center text-gray-700 bg-gray-100 min-w-[120px]">Thao Tác Nhóm</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-sm">
+                        {% for group in trades %}
+                            {% set row_count = group.sells|length if group.sells|length > 0 else 1 %}
+                            {% set ns = namespace(pending_ids=[], pending_qty=0.0, total_group_profit=0.0) %}
+                            {% for s in group.sells %}
+                                {% if s.is_pending %}
+                                    {% if not s.is_auto_sell %}{% set ns.pending_ids = ns.pending_ids + [s.order_id] %}{% endif %}
+                                    {% set ns.pending_qty = ns.pending_qty + s.sell_qty %}
+                                    {% if s.est_profit is not none %}{% set ns.total_group_profit = ns.total_group_profit + s.est_profit %}{% endif %}
+                                {% else %}
+                                    {% if s.profit is not none %}{% set ns.total_group_profit = ns.total_group_profit + s.profit %}{% endif %}
+                                {% endif %}
+                            {% endfor %}
+                            
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 font-bold text-gray-800 border-r border-gray-200 align-middle bg-white text-center">
+                                    {{ group.symbol }}
+                                </td>
+                                
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 font-medium text-gray-600 border-r border-gray-200 align-middle bg-white text-center">
+                                    {{ "{:,.8f}".format(group.buy_qty).rstrip('0').rstrip('.') }}
+                                    {% if group.remaining_qty > 0.00000001 and not group.is_pending_buy %}
+                                        <div class="mt-0.5">
+                                            <span class="text-[11px] text-green-700 bg-green-100 px-1.5 py-0.5 rounded font-medium">Còn {{ "{:,.8f}".format(group.remaining_qty).rstrip('0').rstrip('.') }}</span>
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 text-gray-500 align-middle bg-white text-center text-[13px]">
+                                    {% if group.is_pending_buy %}
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-yellow-300 text-yellow-900 border border-yellow-400 animate-pulse shadow-sm">{{ group.buy_time }}</span>
+                                    {% else %}
+                                        {{ group.buy_time }}
+                                    {% endif %}
+                                </td>
+                                
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 font-semibold text-green-600 align-middle bg-white text-center">
+                                    {% if group.buy_price > 0 %} 
+                                        {{ "{:,.8f}".format(group.buy_price).rstrip('0').rstrip('.') }} 
+                                    {% else %} - {% endif %}
+                                </td>
+                                
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 font-bold text-green-700 border-r border-gray-200 align-middle bg-white text-center">
+                                    {% if group.buy_usdt > 0 %} ~{{ "{:,.2f}".format(group.buy_usdt) }}$ {% else %} - {% endif %}
+                                </td>
+                                
+                                {% if group.sells|length > 0 %}
+                                    {% set s = group.sells[0] %}
+                                    <td class="py-2 px-3 text-gray-500 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if row_count > 1 %}border-b border-gray-100{% endif %} text-[13px]">
+                                        {% if s.is_pending %}
+                                            {% if s.is_auto_sell %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 shadow-sm">{{ s.sell_time }}</span>
+                                            {% else %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-yellow-300 text-yellow-900 border border-yellow-400 animate-pulse shadow-sm">{{ s.sell_time }}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            {{ s.sell_time }}
+                                        {% endif %}
+                                    </td>
+                                    <td class="py-2 px-3 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if row_count > 1 %}border-b border-gray-100{% endif %}">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <span class="font-semibold {{ 'text-indigo-600' if s.is_auto_sell else 'text-red-600' }}">{{ "{:,.8f}".format(s.sell_price).rstrip('0').rstrip('.') }}</span>
+                                            {% if group.buy_price > 0 %}
+                                                {% set diff = s.sell_price - group.buy_price %}
+                                                {% set diff_str = ("+" ~ "{:,.8f}".format(diff).rstrip('0').rstrip('.')) if diff > 0 else "{:,.8f}".format(diff).rstrip('0').rstrip('.') %}
+                                                <span class="text-[11px] font-bold {{ 'text-green-600' if diff > 0.0001 else ('text-red-600' if diff < -0.0001 else 'text-gray-400') }}">({{ diff_str }})</span>
+                                            {% endif %}
+                                        </div>
+                                        <span class="text-[11px] text-gray-500 mt-0.5 inline-block">Bán {{ "{:,.8f}".format(s.sell_qty).rstrip('0').rstrip('.') }}</span>
+                                    </td>
+                                    <td class="py-2 px-3 font-bold {{ 'text-indigo-600' if s.is_auto_sell else 'text-red-600' }} border-r border-gray-200 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if row_count > 1 %}border-b border-gray-100{% endif %}">
+                                        ~{{ "{:,.2f}".format(s.sell_usdt) }}$
+                                    </td>
+                                    <td class="py-2 px-3 text-center {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} border-r border-gray-200 {% if row_count > 1 %}border-b border-gray-100{% endif %}">
+                                        {% if s.is_pending %}
+                                            {% if s.est_profit is not none %}
+                                                {% set ep = s.est_profit|round(2) %}
+                                                <span class="text-[12px] font-bold {{ 'text-green-600' if ep > 0.001 else ('text-red-600' if ep < -0.001 else 'text-gray-500') }}">
+                                                    (Dự kiến {{ "+" if ep > 0.001 else "" }}{{ "{:,.2f}".format(s.est_profit) }}$)
+                                                </span>
+                                            {% endif %}
+                                        {% else %}
+                                            {% set rp = s.profit|round(2) %}
+                                            {% if rp > 0.001 %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-green-100 text-green-800 border border-green-200">+{{ "{:,.2f}".format(s.profit) }} $</span>
+                                            {% elif rp < -0.001 %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-red-100 text-red-800 border border-red-200">{{ "{:,.2f}".format(s.profit) }} $</span>
+                                            {% else %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-gray-100 text-gray-600 border border-gray-300">0.00 $</span>
+                                            {% endif %}
+                                        {% endif %}
+                                    </td>
+                                {% else %}
+                                    <td class="py-2 px-3 text-center text-gray-400 bg-white">-</td>
+                                    <td class="py-2 px-3 text-center text-gray-400 bg-white">-</td>
+                                    <td class="py-2 px-3 text-center text-gray-400 border-r border-gray-200 bg-white">-</td>
+                                    <td class="py-2 px-3 text-center text-gray-400 border-r border-gray-200 bg-white">-</td>
+                                {% endif %}
+
+                                <td rowspan="{{ row_count }}" class="py-2 px-3 text-center align-middle bg-gray-50/50">
+                                    <div class="flex flex-col items-center justify-center gap-1 w-full">
+                                        {% if group.is_pending_buy %}
+                                            <button onclick="openEditModal('{{ group.order_id }}', '{{ group.symbol }}', 'BUY', {{ group.buy_usdt }}, {{ group.buy_price }}, {{ group.buy_qty }}, 0)" class="text-[11px] bg-blue-50 text-blue-600 px-2 py-1 rounded border border-blue-200 hover:bg-blue-100 transition shadow-sm font-medium w-full whitespace-nowrap">Sửa lệnh mua</button>
+                                            
+                                            {% if group.auto_sell %}
+                                                <button onclick="cancelAutoSell('{{ group.order_id }}')" class="text-[11px] bg-white text-slate-600 px-2 py-1 rounded border border-slate-300 hover:bg-slate-50 transition shadow-sm font-medium w-full whitespace-nowrap">Đã hẹn (Bấm hủy)</button>
+                                            {% else %}
+                                                <button onclick="openAutoSellModal('{{ group.order_id }}', '{{ group.symbol }}', {{ group.buy_qty }}, {{ group.buy_price }})" class="text-[11px] bg-indigo-50 text-indigo-600 px-2 py-1 rounded border border-indigo-200 hover:bg-indigo-100 transition shadow-sm font-medium w-full whitespace-nowrap">Hẹn bán tự động</button>
+                                            {% endif %}
+                                            
+                                            <button onclick="confirmCancelOrder('{{ group.order_id }}', '{{ group.symbol }}')" class="text-[11px] bg-white text-red-600 px-2 py-1 rounded border border-red-200 hover:bg-red-50 transition shadow-sm font-medium w-full whitespace-nowrap">Hủy mua</button>
+                                        {% else %}
+                                            {% if group.sells|length > 0 %}
+                                                {% set tgp = ns.total_group_profit|round(2) %}
+                                                <div class="text-[12px] font-bold {{ 'text-green-700 bg-green-50 border-green-200' if tgp > 0.001 else ('text-red-700 bg-red-50 border-red-200' if tgp < -0.001 else 'text-gray-600 bg-gray-100 border-gray-300') }} border px-2 py-1 rounded w-full shadow-sm text-center mb-0.5">
+                                                    Lời nhóm: {{ "+" if tgp > 0.001 else "" }}{{ "{:,.2f}".format(ns.total_group_profit) }}$
+                                                </div>
+                                            {% endif %}
+                                            {% if group.remaining_qty > 0.00000001 %}
+                                                <div class="flex gap-1 w-full mb-0.5">
+                                                    <button onclick="openSellHoldingModal('{{ group.order_id }}', '{{ group.symbol }}', {{ group.remaining_qty }}, {{ group.buy_price }})" class="flex-1 text-[11px] bg-red-500 text-white px-2 py-1 rounded border border-red-600 hover:bg-red-600 transition shadow-sm font-medium whitespace-nowrap">Bán thêm BTC</button>
+                                                    <button onclick="confirmClearOrder('{{ group.order_id }}', '{{ group.symbol }}')" class="bg-gray-100 text-green-600 px-2 py-1 rounded border border-gray-300 hover:bg-gray-200 transition shadow-sm font-medium flex items-center justify-center" title="Đánh dấu đã bán hết lô này">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+                                                    </button>
+                                                </div>
+                                            {% endif %}
+                                            {% if ns.pending_ids|length > 0 %}
+                                                {% set total_resell_qty = group.remaining_qty + ns.pending_qty %}
+                                                <button onclick="openSellHoldingModal('{{ group.order_id }}', '{{ group.symbol }}', {{ total_resell_qty }}, {{ group.buy_price }}, '{{ ns.pending_ids | join(',') }}')" class="text-[11px] bg-blue-50 text-blue-600 px-2 py-1 rounded border border-blue-200 hover:bg-blue-100 transition shadow-sm font-medium w-full whitespace-nowrap">Sửa lưới bán ({{ ns.pending_ids|length }})</button>
+                                                <button onclick="confirmCancelGroup(this, '{{ ns.pending_ids | join(',') }}', '{{ group.symbol }}')" class="text-[11px] bg-white text-red-600 px-2 py-1 rounded border border-red-200 hover:bg-red-50 transition shadow-sm font-medium w-full whitespace-nowrap">Hủy lưới bán ({{ ns.pending_ids|length }})</button>
+                                            {% endif %}
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+
+                            {% if group.sells|length > 1 %}
+                                {% for s in group.sells[1:] %}
+                                <tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="py-2 px-3 text-gray-500 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if not loop.last %}border-b border-gray-100{% endif %} text-[13px]">
+                                        {% if s.is_pending %}
+                                            {% if s.is_auto_sell %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 shadow-sm">{{ s.sell_time }}</span>
+                                            {% else %}
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-yellow-300 text-yellow-900 border border-yellow-400 animate-pulse shadow-sm">{{ s.sell_time }}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            {{ s.sell_time }}
+                                        {% endif %}
+                                    </td>
+                                    <td class="py-2 px-3 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if not loop.last %}border-b border-gray-100{% endif %}">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <span class="font-semibold {{ 'text-indigo-600' if s.is_auto_sell else 'text-red-600' }}">{{ "{:,.8f}".format(s.sell_price).rstrip('0').rstrip('.') }}</span>
+                                            {% if group.buy_price > 0 %}
+                                                {% set diff = s.sell_price - group.buy_price %}
+                                                {% set diff_str = ("+" ~ "{:,.8f}".format(diff).rstrip('0').rstrip('.')) if diff > 0 else "{:,.8f}".format(diff).rstrip('0').rstrip('.') %}
+                                                <span class="text-[11px] font-bold {{ 'text-green-600' if diff > 0.0001 else ('text-red-600' if diff < -0.0001 else 'text-gray-400') }}">({{ diff_str }})</span>
+                                            {% endif %}
+                                        </div>
+                                        <span class="text-[11px] text-gray-500 mt-0.5 inline-block">Bán {{ "{:,.8f}".format(s.sell_qty).rstrip('0').rstrip('.') }}</span>
+                                    </td>
+                                    <td class="py-2 px-3 font-bold {{ 'text-indigo-600' if s.is_auto_sell else 'text-red-600' }} border-r border-gray-200 {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} text-center {% if not loop.last %}border-b border-gray-100{% endif %}">
+                                        ~{{ "{:,.2f}".format(s.sell_usdt) }}$
+                                    </td>
+                                    <td class="py-2 px-3 text-center {% if s.is_auto_sell %}bg-indigo-50/20{% else %}bg-white{% endif %} border-r border-gray-200 {% if not loop.last %}border-b border-gray-100{% endif %}">
+                                        {% if s.is_pending %}
+                                            {% if s.est_profit is not none %}
+                                                {% set ep = s.est_profit|round(2) %}
+                                                <span class="text-[12px] font-bold {{ 'text-green-600' if ep > 0.001 else ('text-red-600' if ep < -0.001 else 'text-gray-500') }}">
+                                                    (Dự kiến {{ "+" if ep > 0.001 else "" }}{{ "{:,.2f}".format(s.est_profit) }}$)
+                                                </span>
+                                            {% endif %}
+                                        {% else %}
+                                            {% set rp = s.profit|round(2) %}
+                                            {% if rp > 0.001 %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-green-100 text-green-800 border border-green-200">+{{ "{:,.2f}".format(s.profit) }} $</span>
+                                            {% elif rp < -0.001 %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-red-100 text-red-800 border border-red-200">{{ "{:,.2f}".format(s.profit) }} $</span>
+                                            {% else %}
+                                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[13px] font-bold bg-gray-100 text-gray-600 border border-gray-300">0.00 $</span>
+                                            {% endif %}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            {% endif %}
+                            
+                            <tr class="bg-gray-200 border-y-2 border-gray-300">
+                                <td colspan="10" class="h-1.5 p-0"></td>
+                            </tr>
+                            
+                        {% else %}
+                            <tr>
+                                <td colspan="10" class="p-8 text-center text-gray-400 text-sm">Chưa có dữ liệu giao dịch nào.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {% if pagination.total_pages > 1 %}
+        <div class="flex justify-center items-center gap-2 mt-4 mb-8">
+            {% if pagination.has_prev %}
+                <a href="?page={{ pagination.current_page - 1 }}" class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-bold text-gray-700 shadow-sm transition">Trang Trước</a>
+            {% else %}
+                <span class="px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-400 cursor-not-allowed">Trang Trước</span>
+            {% endif %}
+            
+            <span class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-bold shadow-sm">
+                {{ pagination.current_page }} / {{ pagination.total_pages }}
+            </span>
+            
+            {% if pagination.has_next %}
+                <a href="?page={{ pagination.current_page + 1 }}" class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-bold text-gray-700 shadow-sm transition">Trang Sau</a>
+            {% else %}
+                <span class="px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-400 cursor-not-allowed">Trang Sau</span>
+            {% endif %}
+        </div>
+        {% endif %}
+        
+    </div>
+
+    <!-- Confirm Modal Popup -->
+    <div id="custom-confirm-modal" class="fixed inset-0 z-[100] hidden flex items-center justify-center bg-black/50 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 transform transition-all mx-4 border border-gray-100">
+            <div class="text-center">
+                <div class="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-blue-50 border border-blue-100 mb-4">
+                    <svg class="h-7 w-7 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold text-gray-900" id="cc-title">Xác nhận</h3>
+                <div class="mt-2 text-sm text-gray-500" id="cc-desc">
+                    Bạn có chắc chắn?
+                </div>
+            </div>
+            <div class="mt-6 flex gap-3">
+                <button type="button" id="cc-cancel" class="flex-1 bg-white border border-gray-300 rounded-lg px-4 py-2.5 text-sm font-bold text-gray-700 hover:bg-gray-50 focus:outline-none transition shadow-sm">Hủy bỏ</button>
+                <button type="button" id="cc-ok" class="flex-1 bg-blue-600 border border-transparent rounded-lg px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 focus:outline-none transition shadow-sm hover:shadow">Đồng ý</button>
+            </div>
+        </div>
+    </div>
+
+    {% include 'modals.html' %}
+    {% include 'scripts_core.html' %}
+    {% include 'scripts_create.html' %}
+    {% include 'scripts_manage.html' %}
+
+    <script>
+        window.addEventListener('beforeunload', () => {
+            sessionStorage.setItem('pageScrollPos', window.scrollY);
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const pageScroll = sessionStorage.getItem('pageScrollPos');
+            if(pageScroll !== null) window.scrollTo(0, parseInt(pageScroll));
+        });
+        
+        if (typeof refreshData === 'function') {
+            const originalRefresh = refreshData;
+            refreshData = function() {
+                sessionStorage.setItem('pageScrollPos', window.scrollY);
+                originalRefresh();
+            };
+        }
+
+        setInterval(() => {
+            if (typeof refreshData === 'function') {
+                const hasOpenModal = document.querySelector('[id$="-modal"]:not(.hidden), .modal-open') !== null;
+                if (!hasOpenModal) {
+                    refreshData();
+                }
+            }
+        }, 15000);
+    </script>
+</body>
+</html>

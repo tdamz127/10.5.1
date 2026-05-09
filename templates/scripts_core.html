@@ -1,0 +1,111 @@
+<script>
+    // === BIẾN TOÀN CỤC & TIỆN ÍCH CHUNG ===
+    const VND_RATE = parseFloat("{{ stats.vnd_rate }}");
+    let userBalances = {}; 
+    
+    function truncateDecimals(num, decimals) {
+        if (decimals === 0) return Math.floor(num).toString();
+        let numStr = typeof num === 'number' ? num.toFixed(10) : num.toString();
+        if (!numStr.includes('.')) return numStr;
+        const parts = numStr.split('.');
+        const truncated = parts[0] + '.' + parts[1].substring(0, decimals);
+        return parseFloat(truncated).toString(); 
+    }
+
+    function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        if (container) {
+            // Ép khung chứa thông báo xuống góc dưới bên phải
+            container.className = "fixed bottom-5 right-5 z-[9999] flex flex-col gap-3 items-end pointer-events-none";
+        }
+        
+        const toast = document.createElement('div');
+        
+        const bgColor = type === 'success' ? 'bg-green-600' : 'bg-red-600';
+        const icon = type === 'success' 
+            ? `<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>` 
+            : `<svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>`;
+
+        toast.className = `transform transition-all duration-300 translate-x-full opacity-0 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white flex items-center min-w-[250px] max-w-sm ${bgColor} pointer-events-auto`;
+        toast.innerHTML = `${icon} <span>${message}</span>`;
+        
+        container.appendChild(toast);
+        
+        setTimeout(() => toast.classList.remove('translate-x-full', 'opacity-0'), 10);
+        setTimeout(() => {
+            toast.classList.add('translate-x-full', 'opacity-0');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+    function updateTimeLabel() {
+        const now = new Date();
+        const el = document.getElementById('last-update-time');
+        if(el) el.innerText = `Cập nhật lúc: ${now.toLocaleTimeString('vi-VN', { hour12: false })}`;
+    }
+
+    function refreshData() {
+        const icon = document.getElementById('refresh-icon');
+        if(icon) icon.classList.add('animate-spin');
+
+        fetch(window.location.href)
+            .then(response => response.text())
+            .then(html => {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                document.getElementById('dashboard-container').innerHTML = doc.getElementById('dashboard-container').innerHTML;
+                updateTimeLabel();
+            })
+            .catch(error => console.error('Lỗi khi tải dữ liệu mới:', error));
+    }
+
+    updateTimeLabel();
+    setInterval(refreshData, 30000); 
+
+    // === LOGIC MODAL LỢI NHUẬN THÁNG ===
+    function openModal() {
+        document.getElementById('profit-modal').classList.remove('hidden');
+        fetch('/api/daily-profit').then(res => res.json()).then(data => {
+            const tbody = document.getElementById('modal-tbody'); tbody.innerHTML = '';
+            data.forEach(item => {
+                let colorClass = 'text-gray-400'; let bgBadge = ''; let prefix = '';
+                if (item.profit > 0) { colorClass = 'text-green-600'; bgBadge = 'bg-green-50'; prefix = '+'; } 
+                else if (item.profit < 0) { colorClass = 'text-red-600'; bgBadge = 'bg-red-50'; }
+                const vndProfit = item.profit * VND_RATE;
+                const formattedVND = Math.round(vndProfit).toLocaleString('vi-VN');
+                tbody.innerHTML += `<tr class="hover:bg-gray-50 transition-colors"><td class="px-5 py-3 font-medium text-gray-700">${item.date}</td><td class="px-5 py-3 text-right font-bold ${colorClass}">${item.profit !== 0 ? `<span class="${bgBadge} px-2 py-1 rounded">${prefix}${item.profit.toFixed(2)}$</span>` : '-'}</td><td class="px-5 py-3 text-right font-medium ${colorClass}">${item.profit !== 0 ? `${prefix}${formattedVND}đ` : '-'}</td></tr>`;
+            });
+        }).catch(err => { document.getElementById('modal-tbody').innerHTML = '<tr><td colspan="3" class="text-center py-10 text-red-400">Lỗi tải dữ liệu!</td></tr>'; });
+    }
+    
+    function closeModal() { document.getElementById('profit-modal').classList.add('hidden'); }
+
+    // === CẬP NHẬT GIÁ BTCUSDT ĐỘC LẬP QUA AJAX ===
+    function updateLiveBtcPrice() {
+        fetch('/api/btc-price')
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success' && data.price > 0) {
+                    const priceString = data.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    
+                    // Cập nhật giá chính ở Dashboard
+                    const mainElement = document.getElementById('live-btc-price');
+                    if (mainElement) {
+                        mainElement.classList.add('text-green-500');
+                        mainElement.innerText = priceString;
+                        setTimeout(() => mainElement.classList.remove('text-green-500'), 500);
+                    }
+
+                    // Cập nhật tất cả các giá nằm trong popup
+                    const modalElements = document.querySelectorAll('.live-btc-price-modal');
+                    modalElements.forEach(el => {
+                        el.innerText = priceString;
+                    });
+                }
+            })
+            .catch(err => console.error("Lỗi cập nhật giá BTC:", err));
+    }
+
+    // Gọi API mỗi 15 giây (15000 milliseconds)
+    setInterval(updateLiveBtcPrice, 15000);
+</script>
